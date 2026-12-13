@@ -31,5 +31,6 @@ base_to_footprint_ekf:
                   false, false, false,
                   true, true, true,    # Use angular velocity (vroll, vpitch, vyaw)
                   true, true, true]    # Use linear acceleration (ax, ay, az)
+    imu0_remove_gravitational_acceleration: true
     odom_frame: base_footprint
     world_frame: base_footprint

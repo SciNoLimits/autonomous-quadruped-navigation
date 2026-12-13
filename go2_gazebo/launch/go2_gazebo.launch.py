@@ -234,22 +234,36 @@ def generate_launch_description():
         name='gazebo_bridge',
         output='screen',
         parameters=[{'use_sim_time': use_sim_time}],
-        arguments=[
-            # Gazebo to ROS
-            '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
-            '/imu/data@sensor_msgs/msg/Imu@gz.msgs.IMU',
-            '/tf@tf2_msgs/msg/TFMessage@gz.msgs.Pose_V',
-            '/joint_states@sensor_msgs/msg/JointState@gz.msgs.Model',
-            '/velodyne_points/points@sensor_msgs/msg/PointCloud2@gz.msgs.PointCloudPacked',
-            '/unitree_lidar/points@sensor_msgs/msg/PointCloud2@gz.msgs.PointCloudPacked',
-            # '/velodyne_points@sensor_msgs/msg/LaserScan@gz.msgs.LaserScan',
-            '/odom@nav_msgs/msg/Odometry@gz.msgs.Odometry',
-            '/rgb_image@sensor_msgs/msg/Image@gz.msgs.Image',
+        # arguments=[
+        #     # Gazebo to ROS
+        #     '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
+        #     '/imu/data@sensor_msgs/msg/Imu@gz.msgs.IMU',
+        #     '/tf@tf2_msgs/msg/TFMessage@gz.msgs.Pose_V',
+        #     '/joint_states@sensor_msgs/msg/JointState@gz.msgs.Model',
+        #     '/velodyne_points/points@sensor_msgs/msg/PointCloud2@gz.msgs.PointCloudPacked',
+        #     '/unitree_lidar/points@sensor_msgs/msg/PointCloud2@gz.msgs.PointCloudPacked',
+        #     # '/velodyne_points@sensor_msgs/msg/LaserScan@gz.msgs.LaserScan',
+        #     # '/odom@nav_msgs/msg/Odometry@gz.msgs.Odometry',
+        #     '/rgb_image@sensor_msgs/msg/Image@gz.msgs.Image',
 
-            # ROS to Gazebo
+        #     # ROS to Gazebo
+        #     '/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist',
+        #     '/joint_group_effort_controller/joint_trajectory@trajectory_msgs/msg/JointTrajectory]gz.msgs.JointTrajectory',
+        # ],
+        arguments=[
+            # Gazebo -> ROS
+            '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
+            '/imu/data@sensor_msgs/msg/Imu[gz.msgs.IMU',
+            '/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
+            # '/joint_states@sensor_msgs/msg/JointState[gz.msgs.Model',
+            '/velodyne_points/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
+            '/unitree_lidar/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
+            '/rgb_image@sensor_msgs/msg/Image[gz.msgs.Image',
+        
+            # ROS -> Gazebo
             '/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist',
             '/joint_group_effort_controller/joint_trajectory@trajectory_msgs/msg/JointTrajectory]gz.msgs.JointTrajectory',
-        ],
+        ]
     )
 
     # Use spawner nodes directly to handle the configuration step. (load → configure → activate)
