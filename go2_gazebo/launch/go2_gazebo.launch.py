@@ -163,17 +163,17 @@ def generate_launch_description():
     )
 
     # Go2 static frame connection (map -> odom)
-    map_to_odom_tf_node = Node(
-        package='tf2_ros',
-        name='map_to_odom_tf_node',
-        executable='static_transform_publisher',
-        parameters=[{'use_sim_time': use_sim_time}],
-        arguments=[
-            '--x', '0', '--y', '0', '--z', '0',
-            '--roll', '0', '--pitch', '0', '--yaw', '0',
-            '--frame-id', 'map', '--child-frame-id', 'odom'
-        ],
-    )
+    # map_to_odom_tf_node = Node(
+    #     package='tf2_ros',
+    #     name='map_to_odom_tf_node',
+    #     executable='static_transform_publisher',
+    #     parameters=[{'use_sim_time': use_sim_time}],
+    #     arguments=[
+    #         '--x', '0', '--y', '0', '--z', '0',
+    #         '--roll', '0', '--pitch', '0', '--yaw', '0',
+    #         '--frame-id', 'map', '--child-frame-id', 'odom'
+    #     ],
+    # )
 
     # Go2 URDF connection (base_footprint -> base_link)
     base_footprint_to_base_link_tf_node = Node(
@@ -341,7 +341,7 @@ def generate_launch_description():
             footprint_to_odom_ekf,
 
             # TF publishers for frame connections
-            map_to_odom_tf_node,
+            # map_to_odom_tf_node,
             base_footprint_to_base_link_tf_node,
 
             # Controller spawners that handle the complete lifecycle
