@@ -555,17 +555,5 @@ Incomplete or external:
 
 - The larger inspection mission packages
 - Pre-generated facility worlds and databases
-- Some launch files reference assets not tracked in this repository
 - Performance and navigation-benchmark results
 
----
-
-## License
-
-No single root license file is present. Package licensing currently differs:
-
-- `go2_bringup`, `go2_exploration`, and `go2_worlds` declare MIT
-- Several Go2 and CHAMP packages declare BSD
-- Third-party models and meshes remain subject to their original licenses
-
-Review individual package manifests and model metadata before redistributing this repository or its assets.
