@@ -1,490 +1,571 @@
-# Autonomous Quadruped Navigation & Perception Stack
+# Autonomous Quadruped Navigation
 
-A ROS 2-based autonomous navigation and perception stack for the **Unitree Go2 quadruped**, developed and evaluated in **Gazebo Harmonic**.
+ROS 2 packages and Gazebo Harmonic worlds for simulating and navigating the **Unitree Go2** quadruped. The stack combines CHAMP locomotion, Gazebo sensor simulation, 2D and 3D mapping, Nav2 path planning, frontier exploration, and RTAB-Map localization.
 
-The project integrates quadruped locomotion, multi-sensor perception, state estimation, SLAM, localization, path planning, obstacle avoidance, and autonomous navigation into a unified robotics system.
-
-> **Project Status:** 🚧 In Development
+**Environment:** ROS 2 Jazzy · Gazebo Harmonic · Ubuntu 24.04
 
 ---
 
 ## Overview
 
-The goal of this project is to develop a complete autonomous robotics pipeline for a quadruped robot:
+The repository provides two complementary navigation stacks:
 
-```text
-                    Unitree Go2
-                         │
-                  Gazebo Harmonic
-                         │
-                      ROS 2
-                         │
-        ┌────────────────┼────────────────┐
-        │                │                │
-      LiDAR             RGB-D            IMU
-        │                │                │
-        └────────────────┼────────────────┘
-                         ↓
-                    Perception
-                         ↓
-                 State Estimation
-                       EKF
-                         ↓
-                      SLAM
-                         ↓
-                   Localization
-                         ↓
-                  Path Planning
-                         ↓
-                Obstacle Avoidance
-                         ↓
-                      cmd_vel
-                         ↓
-                   CHAMP / Gait
-                         ↓
-                     Unitree Go2
-```
+- **slam_toolbox + Nav2:** build a 2D map while exploring or navigate against a newly built map.
+- **RTAB-Map + Nav2:** perform graph SLAM or load a saved RTAB-Map database for localization and inspection navigation.
 
-The project is being developed incrementally, with each subsystem tested independently before integration.
-
----
-
-## Objectives
-
-The main objectives are to:
-
-* Build and simulate a **Unitree Go2 quadruped** in Gazebo Harmonic.
-* Integrate ROS 2 with the quadruped's locomotion stack.
-* Integrate and process **LiDAR, RGB-D camera, IMU, and joint-state data**.
-* Develop a sensor-based perception pipeline for obstacle detection.
-* Implement **EKF-based sensor fusion** for robot state estimation.
-* Integrate **LiDAR-based SLAM** and localization.
-* Develop global path planning and reactive obstacle avoidance.
-* Connect high-level navigation commands with the quadruped locomotion system.
-* Evaluate autonomous navigation performance in simulated environments.
-
----
-
-## Technology Stack
-
-| Category         | Technology        |
-| ---------------- | ----------------- |
-| Robot            | Unitree Go2       |
-| Middleware       | ROS 2 Jazzy       |
-| Simulator        | Gazebo Harmonic   |
-| Programming      | Python, C++       |
-| Locomotion       | CHAMP             |
-| Robot Control    | `ros2_control`    |
-| Visualization    | RViz2             |
-| Sensors          | LiDAR, RGB-D, IMU |
-| State Estimation | EKF               |
-| Mapping          | SLAM              |
-| Planning         | A*, Nav2          |
-| Version Control  | Git / GitHub      |
-| OS               | Ubuntu 24.04 LTS  |
-
----
-
-## System Architecture
-
-### 1. Quadruped Simulation
-
-The Unitree Go2 is simulated in Gazebo Harmonic with ROS 2 providing communication between the simulation, controllers, sensors, and navigation stack.
+The simulated Go2 mirrors the real-robot ROS topic contract, allowing the navigation and perception nodes to remain largely simulator-independent.
 
 ```text
 Gazebo Harmonic
-      │
-      ├── Go2 Model
-      ├── Sensors
-      ├── Joint Simulation
-      └── Physics
-             │
-             ↓
-           ROS 2
+      |
+      +-- Go2 model and joint controllers
+      +-- L1 3D LiDAR
+      +-- RGB and depth camera
+      +-- IMU
+      |
+      v
+ros_gz_bridge
+      |
+      v
+CHAMP locomotion + robot localization
+      |
+      +-- /odom and TF
+      +-- /scan and filtered PointCloud2
+      |
+      +--> slam_toolbox or RTAB-Map --> /map + map->odom
+      |
+      +--> Nav2 --> local/global costmaps + NavigateToPose
+      |
+      v
+    /cmd_vel
+      |
+      v
+CHAMP gait controller --> Gazebo joint effort controllers
 ```
 
 ---
 
-### 2. Locomotion
+## Features
 
-The low-level locomotion layer is based on the CHAMP quadruped controller.
+- Gazebo Harmonic simulation of Unitree Go2
+- CHAMP gait generation and quadruped joint control
+- `gz_ros2_control` effort controllers
+- Realistic staggered bringup for simulation, controllers, and locomotion
+- L1 LiDAR point-cloud to 2D scan conversion
+- LiDAR self-filtering to remove the robot body
+- CHAMP/IMU/Gazebo odometry and EKF-based state estimation
+- SLAM with `slam_toolbox`
+- Graph SLAM and localization with RTAB-Map
+- Nav2 controller, planner, smoother, behavior, and BT navigator
+- Frontier-based autonomous exploration
+- Optional velocity arbitration and collision monitoring
+- RViz2 configurations for exploration and inspection
+- Static and dynamic Gazebo worlds
+
+---
+
+## Repository Packages
+
+| Package | Purpose |
+| --- | --- |
+| `champ` | CHAMP kinematics, gait, odometry, and body-controller headers |
+| `champ_base` | CHAMP ROS 2 controller and state-estimation nodes |
+| `champ_bringup` | CHAMP bringup launch files and hardware bridges |
+| `champ_description` | Generic CHAMP robot descriptions |
+| `champ_msgs` | CHAMP-specific ROS 2 messages |
+| `go2_description` | Go2 URDF/Xacro model, LiDAR, camera, sensors, meshes, and Gazebo plugins |
+| `go2_config` | Robot joints, links, gait, EKF, maps, and launch configuration |
+| `go2_bringup` | Main Gazebo, SLAM, RTAB-Map, Nav2, exploration, and RViz launch files |
+| `go2_exploration` | Frontier explorer and Go2 LiDAR self-filter |
+| `go2_perception` | Python LiDAR point-cloud-to-LaserScan processor |
+| `go2_worlds` | Gazebo model and warehouse world resources |
+
+---
+
+## Repository Layout
 
 ```text
-Desired Velocity
-      ↓
-Locomotion Controller
-      ↓
-Gait Generator
-      ↓
-Foot Trajectory
-      ↓
-Inverse Kinematics
-      ↓
-Joint Commands
-      ↓
-Unitree Go2
+.
+├── champ/
+├── champ_base/
+├── champ_bringup/
+├── champ_description/
+├── champ_msgs/
+├── go2_bringup/
+│   ├── config/
+│   ├── launch/
+│   └── rviz/
+├── go2_config/
+│   ├── config/
+│   ├── launch/
+│   ├── maps/
+│   └── worlds/
+├── go2_description/
+│   ├── launch/
+│   ├── meshes/
+│   ├── urdf/
+│   └── xacro/
+├── go2_exploration/
+├── go2_perception/
+└── go2_worlds/
+    ├── models/
+    └── worlds/
 ```
-
-The initial goal is to establish stable walking, turning, and stopping before integrating autonomous navigation.
 
 ---
 
-### 3. Perception
+## Prerequisites
 
-The robot will use multiple sensors to perceive its environment.
+Required:
+
+- Ubuntu 24.04
+- ROS 2 Jazzy
+- Gazebo Harmonic
+- `colcon`
+- `rosdep`
+- Xacro
+- CHAMP and navigation dependencies
+
+On a clean Jazzy desktop system, install the repository dependencies with:
+
+```bash
+sudo apt update
+sudo apt install -y \
+  ros-jazzy-desktop \
+  ros-jazzy-ros-gz \
+  ros-jazzy-gz-ros2-control \
+  ros-jazzy-navigation2 \
+  ros-jazzy-nav2-bringup \
+  ros-jazzy-slam-toolbox \
+  ros-jazzy-rtabmap-slam \
+  ros-jazzy-rtabmap-util \
+  ros-jazzy-octomap-server \
+  ros-jazzy-pointcloud-to-laserscan \
+  ros-jazzy-robot-localization \
+  ros-jazzy-twist-mux \
+  python3-colcon-common-extensions \
+  python3-rosdep \
+  xacro
+```
+
+The exact set of available Debian package names can vary by ROS repository configuration. Use `rosdep` as the source of truth after cloning:
+
+```bash
+sudo rosdep init
+rosdep update
+```
+
+---
+
+## Build
+
+This repository can be built directly as a colcon workspace because all ROS packages are top-level directories.
+
+```bash
+cd autonomous-quadruped-navigation
+
+rosdep install --from-paths . --ignore-src -r -y
+
+colcon build --symlink-install
+source install/setup.bash
+```
+
+For a persistent shell setup:
+
+```bash
+echo "source ~/autonomous-quadruped-navigation/install/setup.bash" >> ~/.bashrc
+```
+
+Each new terminal should source the workspace before running any launch or ROS command.
+
+---
+
+## Quick Start
+
+### 1. Run the Go2 simulation and CHAMP gait controller
+
+```bash
+source install/setup.bash
+
+ros2 launch go2_bringup go2_champ.launch.py
+```
+
+Run headless:
+
+```bash
+ros2 launch go2_bringup go2_champ.launch.py headless:=true
+```
+
+Spawn in another world or position:
+
+```bash
+ros2 launch go2_bringup go2_champ.launch.py \
+  world:=warehouse.sdf \
+  spawn_x:=0.0 \
+  spawn_y:=0.0 \
+  spawn_yaw:=0.0
+```
+
+Available top-level arguments:
+
+| Argument | Default | Description |
+| --- | --- | --- |
+| `headless` | `false` | Hide the Gazebo window |
+| `world` | `warehouse.sdf` | Gazebo world filename |
+| `champ` | `true` | Enable the CHAMP gait controller |
+| `spawn_x` | `0.0` | Initial X position |
+| `spawn_y` | `0.0` | Initial Y position |
+| `spawn_yaw` | `0.0` | Initial yaw in radians |
+
+### 2. Send a walking command
+
+```bash
+ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist \
+  "{linear: {x: 0.2, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}"
+```
+
+Stop the robot:
+
+```bash
+ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist "{}"
+```
+
+---
+
+## Mapping and Exploration
+
+### SLAM with slam_toolbox
+
+Start Gazebo, LiDAR conversion, and 2D SLAM:
+
+```bash
+ros2 launch go2_bringup slam.launch.py
+```
+
+Headless mode:
+
+```bash
+ros2 launch go2_bringup slam.launch.py headless:=true
+```
+
+Run SLAM only when Gazebo is already launched:
+
+```bash
+ros2 launch go2_bringup slam.launch.py with_sim:=false
+```
+
+Save the generated map:
+
+```bash
+mkdir -p ~/go2_maps
+ros2 run nav2_map_server map_saver_cli \
+  -f ~/go2_maps/warehouse \
+  --ros-args -p use_sim_time:=true
+```
+
+This creates `warehouse.yaml` and `warehouse.pgm`.
+
+### Autonomous frontier exploration
+
+Launch the simulation, SLAM, Nav2, and frontier explorer together:
+
+```bash
+ros2 launch go2_bringup explore.launch.py
+```
+
+Headless:
+
+```bash
+ros2 launch go2_bringup explore.launch.py headless:=true
+```
+
+`frontier_explorer` subscribes to `/map`, finds free cells adjacent to unknown cells, prioritizes useful and reachable frontiers, and sends Nav2 `NavigateToPose` goals. RViz can show discovered frontiers on `/explore/frontiers`.
+
+---
+
+## Nav2
+
+Start Nav2 without an external simulation:
+
+```bash
+ros2 launch go2_bringup nav2.launch.py
+```
+
+The default configuration uses the params in `go2_bringup/config/nav2_params.yaml` and starts:
+
+- `controller_server`
+- `smoother_server`
+- `planner_server`
+- `behavior_server`
+- `bt_navigator`
+- navigation lifecycle manager
+
+With no safety chain enabled, the controller publishes directly to `/cmd_vel`.
+
+### Optional safety chain
+
+```bash
+ros2 launch go2_bringup nav2.launch.py use_safety:=true
+```
+
+The optional chain is:
 
 ```text
-             ┌── LiDAR
-             │
-             ├── RGB Camera
-Sensors ─────┼── Depth Camera
-             │
-             └── IMU
-                    │
-                    ↓
-              Sensor Processing
-                    │
-                    ↓
-                 Perception
+Nav2 -> /cmd_vel_nav
+     -> twist_mux -> /cmd_vel_mux
+     -> velocity_smoother -> /cmd_vel_smoothed
+     -> collision_monitor -> /cmd_vel
 ```
 
-The perception layer will initially focus on obstacle detection and environmental representation.
+Velocity sources and priorities:
+
+| Source | Topic | Priority |
+| --- | --- | --- |
+| Navigation | `/cmd_vel_nav` | 10 |
+| Teleoperation | `/cmd_vel_teleop` | 50 |
+| Emergency stop | `/cmd_vel_estop` | 100 |
+
+Emergency stop:
+
+```bash
+ros2 topic pub -r 10 /cmd_vel_estop geometry_msgs/msg/Twist "{}"
+```
+
+Stop publishing to `/cmd_vel_estop` to release the override.
 
 ---
 
-### 4. State Estimation
+## RTAB-Map
 
-IMU and odometry measurements will be combined using an Extended Kalman Filter.
+### Fresh graph SLAM
+
+```bash
+ros2 launch go2_bringup rtabmap_slam.launch.py \
+  world:=warehouse.sdf \
+  headless:=false
+```
+
+### Continue an existing database
+
+```bash
+ros2 launch go2_bringup rtabmap_slam.launch.py \
+  world:=warehouse.sdf \
+  continue_map:=true
+```
+
+### Localization against a saved database
+
+```bash
+ros2 launch go2_bringup rtabmap_slam.launch.py \
+  world:=warehouse.sdf \
+  localization:=true
+```
+
+RTAB-Map uses filtered 3D LiDAR data and the fused `/odom` topic. It publishes the map-to-odom transform, `/map`, `/rtabmap/cloud_map`, `/rtabmap/mapGraph`, and `/rtabmap/mapData`. The RGB and depth cameras remain available to downstream inspection nodes.
+
+Save RTAB-Map state using the standard RTAB-Map database workflow; the default database location is `~/.ros/rtabmap.db`.
+
+---
+
+## Inspection and Demo Launches
+
+The repository contains inspection-navigation and one-command demo launch files:
+
+```bash
+ros2 launch go2_bringup inspection_nav.launch.py
+ros2 launch go2_bringup demo.launch.py
+```
+
+The inspection stack expects externally provided facility assets and companion packages that are not included in this repository:
+
+- `go2_inspection`
+- `go2_inspection_interfaces`
+- A facility world and matching saved RTAB-Map database
+- Static map YAML and zone YAML files under `~/.go2_maps`
+
+The launch files therefore remain references to a larger inspection deployment; core simulation, 2D SLAM, frontier exploration, and Nav2 bringup are usable directly from this repository.
+
+---
+
+## World and Map Files
+
+Gazebo worlds:
+
+- `go2_worlds/worlds/warehouse.sdf`
+- `go2_config/worlds/basic.world`
+- `go2_config/worlds/default.world`
+- `go2_config/worlds/outdoor.world`
+- `go2_config/worlds/playground.world`
+
+Saved map examples:
+
+- `go2_config/maps/map.pgm` / `map.yaml`
+- `go2_config/maps/playground.pgm` / `playground.yaml`
+
+---
+
+## ROS Topics
+
+Primary topics:
+
+| Topic | Type | Direction / Purpose |
+| --- | --- | --- |
+| `/cmd_vel` | `geometry_msgs/Twist` | CHAMP and Nav2 velocity command |
+| `/odom` | `nav_msgs/Odometry` | Fused robot odometry |
+| `/odom_gz` | `nav_msgs/Odometry` | Gazebo odometry ground signal |
+| `/imu/data` | `sensor_msgs/Imu` | IMU bridge output used by estimation |
+| `/utlidar/cloud_deskewed` | `sensor_msgs/PointCloud2` | 3D LiDAR cloud |
+| `/utlidar/cloud_filtered` | `sensor_msgs/PointCloud2` | LiDAR cloud with robot-body points removed |
+| `/scan` | `sensor_msgs/LaserScan` | Flattened 2D LiDAR scan |
+| `/camera/image_raw` | `sensor_msgs/Image` | Front RGB camera |
+| `/camera/depth/image_raw` | `sensor_msgs/Image` | Registered depth image |
+| `/camera/camera_info` | `sensor_msgs/CameraInfo` | Camera intrinsics |
+| `/map` | `nav_msgs/OccupancyGrid` | SLAM or static map |
+| `/explore/frontiers` | `visualization_msgs/MarkerArray` | Frontier visualization |
+
+Use `ros2 topic list`, `ros2 topic hz <topic>`, and `rviz2` for runtime verification.
+
+---
+
+## TF Frames
+
+The main transform chain is:
 
 ```text
-          IMU
-           │
-           │
-           ├──────→ EKF ─────→ Estimated Robot State
-           │
-        Odometry
+map
+└── odom
+    └── base_link
+        ├── trunk
+        ├── utlidar_lidar
+        ├── camera_link
+        │   └── camera_link_optical
+        ├── lf/rf/lh/rh hip, upper-leg, lower-leg, and foot links
+        └── imu_link
 ```
 
-The estimated state will provide a more robust pose and velocity estimate for downstream localization and navigation.
+Inspect the live TF tree:
 
----
-
-### 5. Mapping & Localization
-
-LiDAR data will be used to construct an environment representation and estimate the robot's position.
-
-```text
-LiDAR
-  │
-  ↓
-SLAM
-  │
-  ├── Map
-  │
-  └── Robot Pose
-          │
-          ↓
-     Localization
+```bash
+ros2 run tf2_tools view_frames
+evince frames.pdf
 ```
 
 ---
 
-### 6. Path Planning
+## Configuration
 
-The navigation system will contain both global and local planning components.
+Important configuration files:
 
-```text
-             Goal
-              │
-              ↓
-       Global Planner
-            A*
-              │
-              ↓
-         Global Path
-              │
-              ↓
-      Local Obstacle Avoidance
-              │
-              ↓
-          cmd_vel
+| File | Purpose |
+| --- | --- |
+| `go2_config/config/gait/gait.yaml` | CHAMP gait and velocity limits |
+| `go2_config/config/joints/joints.yaml` | Joint-name mapping |
+| `go2_config/config/links/links.yaml` | Leg-link mapping |
+| `go2_bringup/config/ros_gz_bridge_champ.yaml` | Gazebo to ROS topic bridge |
+| `go2_bringup/config/pointcloud_to_laserscan.yaml` | LiDAR flattening |
+| `go2_bringup/config/slam_toolbox.yaml` | 2D SLAM tuning |
+| `go2_bringup/config/nav2_params.yaml` | Nav2 for SLAM-stack operation |
+| `go2_bringup/config/nav2_params_rtab.yaml` | Nav2 for RTAB-Map localization |
+| `go2_bringup/config/twist_mux.yaml` | Navigation, teleop, and emergency-stop priorities |
+| `go2_bringup/rviz/explore.rviz` | Frontier exploration view |
+| `go2_bringup/rviz/inspection.rviz` | Inspection navigation view |
+
+Gazebo model discovery is handled in `go2_champ.launch.py` through `GZ_SIM_RESOURCE_PATH` and `GZ_SIM_SYSTEM_PLUGIN_PATH`.
+
+---
+
+## Troubleshooting
+
+### Gazebo cannot find a model
+
+Confirm the world and workspace are sourced, then launch with the repository package installed:
+
+```bash
+source install/setup.bash
+ros2 pkg prefix go2_worlds
 ```
 
-A custom A* implementation will initially be used to understand and validate the planning pipeline. Nav2 integration will then provide a more complete navigation framework.
+The `go2_champ` launch file sets model and plugin resource paths automatically.
 
----
+### The robot appears limp or collapses
 
-### 7. Autonomous Behavior
+Wait for the staged controller bringup to complete. The Gazebo controller sequence is approximately:
 
-The final system should demonstrate autonomous behavior such as:
+1. Start Gazebo
+2. Start robot-state publisher
+3. Spawn the model
+4. Spawn joint-state controller
+5. Spawn effort controller
+6. Start CHAMP gait controller
 
-```text
-User provides goal
-        ↓
-Robot plans path
-        ↓
-Robot starts walking
-        ↓
-Obstacle detected
-        ↓
-Local avoidance / replanning
-        ↓
-Robot continues toward goal
-        ↓
-Goal reached
+If the CHAMP controller is disabled, joint torques are not actively held.
+
+### Nav2 never becomes active
+
+Check lifecycle states:
+
+```bash
+ros2 lifecycle get /controller_server
+ros2 lifecycle get /planner_server
+ros2 lifecycle get /bt_navigator
 ```
 
----
+The navigation launch waits for the required nodes and starts them with lifecycle `autostart: true`.
 
-# Development Roadmap
+### SLAM receives no scan
 
-The project is being developed in several phases.
+Verify that these topics are live:
 
-### Phase 0 — Go2 Simulation & Locomotion
-
-* [ ] Set up Unitree Go2 simulation
-* [ ] Verify Gazebo Harmonic integration
-* [ ] Verify ROS 2 communication
-* [ ] Understand CHAMP architecture
-* [ ] Verify `ros2_control`
-* [ ] Verify joint states
-* [ ] Verify odometry
-* [ ] Implement/test forward walking
-* [ ] Implement/test rotation
-* [ ] Implement/test stopping
-* [ ] Document TF tree and ROS graph
-
-### Phase 1 — Sensor Integration
-
-* [ ] LiDAR
-* [ ] IMU
-* [ ] RGB camera
-* [ ] Depth camera
-* [ ] Joint states
-* [ ] Sensor TF frames
-* [ ] RViz2 visualization
-* [ ] Verify sensor topics and message rates
-
-### Phase 2 — Perception
-
-* [ ] LiDAR preprocessing
-* [ ] Obstacle detection
-* [ ] Depth-based obstacle detection
-* [ ] Sensor coordinate transformations
-* [ ] Basic obstacle representation
-
-### Phase 3 — State Estimation
-
-* [ ] Understand robot motion model
-* [ ] Configure odometry
-* [ ] Integrate IMU
-* [ ] Implement/configure EKF
-* [ ] Validate filtered pose
-* [ ] Compare raw and filtered estimates
-
-### Phase 4 — Mapping & Localization
-
-* [ ] Integrate LiDAR-based SLAM
-* [ ] Generate occupancy maps
-* [ ] Validate mapping accuracy
-* [ ] Implement localization
-* [ ] Validate robot pose in known maps
-
-### Phase 5 — Path Planning
-
-* [ ] Implement occupancy-grid representation
-* [ ] Implement A*
-* [ ] Generate collision-free paths
-* [ ] Add path smoothing
-* [ ] Evaluate planning performance
-* [ ] Compare custom planner with Nav2
-
-### Phase 6 — Obstacle Avoidance
-
-* [ ] Local obstacle detection
-* [ ] Reactive velocity control
-* [ ] Dynamic replanning
-* [ ] Recovery behavior
-* [ ] Safe stopping
-
-### Phase 7 — Navigation + Locomotion Integration
-
-* [ ] Connect planner to `cmd_vel`
-* [ ] Connect navigation to CHAMP
-* [ ] Convert velocity commands to locomotion behavior
-* [ ] Autonomous waypoint navigation
-* [ ] Obstacle avoidance while walking
-* [ ] Goal detection
-
-### Phase 8 — Evaluation
-
-* [ ] Navigation success rate
-* [ ] Goal-position error
-* [ ] Collision rate
-* [ ] Path length
-* [ ] Planning time
-* [ ] Localization error
-* [ ] Navigation experiments
-* [ ] Final demonstration video
-
----
-
-# Repository Structure
-
-The repository will evolve as new subsystems are implemented.
-
-```text
-autonomous-quadruped-navigation/
-│
-├── README.md
-├── LICENSE
-├── .gitignore
-│
-├── src/
-│   ├── quadruped_perception/
-│   ├── quadruped_state_estimation/
-│   ├── quadruped_mapping/
-│   ├── quadruped_planning/
-│   └── quadruped_navigation/
-│
-├── config/
-│
-├── launch/
-│
-├── rviz/
-│
-├── maps/
-│
-├── worlds/
-│
-└── docs/
+```bash
+ros2 topic hz /utlidar/cloud_filtered
+ros2 topic hz /scan
+ros2 topic echo /tf --once
 ```
 
-The exact package structure will be finalized as the implementation progresses.
+`slam.launch.py` starts the robot-body self-filter and the point-cloud-to-laser-scan converter. LiDAR and TF must both be publishing for mapping.
 
----
+### DDS discovery is unreliable
 
-# Current Status
+For known-working local simulation setups, the launch documentation may specify:
 
-### 🟡 Phase 0 — Simulation Setup
-
-Current focus:
-
-* Unitree Go2 simulation
-* Gazebo Harmonic
-* ROS 2 Jazzy
-* CHAMP locomotion
-* `ros2_control`
-
-The navigation and perception components are **planned but not yet implemented**.
-
----
-
-# Planned Demonstration
-
-The final demonstration will show the Unitree Go2 autonomously navigating a simulated environment.
-
-### Scenario
-
-```text
-             ┌─────────────────────────────┐
-             │                             │
-             │   Start                     │
-             │     🤖                     │
-             │      │                      │
-             │      │                      │
-             │      └─────────────┐        │
-             │                    │        │
-             │              ███████│       │
-             │              █      │       │
-             │              █      └────┐  │
-             │              █           │  │
-             │                          🎯│
-             │                             │
-             └─────────────────────────────┘
+```bash
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 ```
 
-The robot will:
-
-1. Receive a navigation goal.
-2. Localize itself within the environment.
-3. Plan a collision-free path.
-4. Walk using the quadruped locomotion system.
-5. Detect obstacles using onboard sensors.
-6. Avoid or replan around obstacles.
-7. Continue toward the goal.
-8. Stop when the goal is reached.
+Restart the ROS processes after changing DDS transport settings.
 
 ---
 
-# Evaluation
+## Development Status
 
-Once the complete system is operational, performance will be evaluated using measurable metrics rather than only visual demonstrations.
+Implemented in this repository:
 
-Potential metrics include:
+- Gazebo Harmonic Go2 simulation
+- CHAMP locomotion bringup
+- LiDAR, IMU, RGB camera, depth camera, and odometry bridges
+- EKF-oriented state-estimation configuration
+- 2D SLAM with `slam_toolbox`
+- Nav2 localization/planning launch support
+- Frontier-based autonomous exploration
+- RTAB-Map 3D graph-SLAM and localization
+- 3D OctoMap visualization
+- Optional teleop and emergency-stop velocity chain
 
-* **Navigation success rate**
-* **Collision rate**
-* **Final goal-position error**
-* **Path length**
-* **Planning time**
-* **Localization error**
-* **Obstacle avoidance success rate**
-* **Computation frequency**
+Incomplete or external:
 
-Experimental results will be added to this README as the project develops.
-
----
-
-# Learning Goals
-
-This project is intended to provide practical experience with:
-
-* ROS 2 architecture
-* ROS 2 topics, services and actions
-* TF2
-* Gazebo simulation
-* `ros2_control`
-* Quadruped locomotion
-* Inverse kinematics
-* Gait generation
-* Sensor integration
-* LiDAR processing
-* RGB-D perception
-* IMU processing
-* Sensor fusion
-* Extended Kalman Filters
-* SLAM
-* Localization
-* Occupancy grids
-* A* path planning
-* Nav2
-* Obstacle avoidance
-* Autonomous robot behaviors
-* Robotics system integration
+- The larger inspection mission packages
+- Pre-generated facility worlds and databases
+- Some launch files reference assets not tracked in this repository
+- Performance and navigation-benchmark results
 
 ---
 
-# Project Philosophy
+## License
 
-The project is developed incrementally.
+No single root license file is present. Package licensing currently differs:
 
-Each subsystem should be:
+- `go2_bringup`, `go2_exploration`, and `go2_worlds` declare MIT
+- Several Go2 and CHAMP packages declare BSD
+- Third-party models and meshes remain subject to their original licenses
 
-1. **Implemented**
-2. **Tested independently**
-3. **Visualized**
-4. **Integrated**
-5. **Evaluated**
-
-The objective is not simply to assemble existing ROS 2 packages, but to understand how the individual components interact to form a complete autonomous robotics system.
-
----
-
-# License
-
-This project contains original work developed for educational and portfolio purposes.
-
-Third-party components, including the Unitree Go2 simulation and CHAMP-based locomotion stack, remain subject to their respective licenses and attribution requirements.
-
-See the individual third-party repositories for their licensing information.
+Review individual package manifests and model metadata before redistributing this repository or its assets.
