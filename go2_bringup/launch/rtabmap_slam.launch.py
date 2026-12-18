@@ -63,124 +63,176 @@ def generate_launch_description():
         parameters=[os.path.join(pkg, "config", "pointcloud_to_laserscan.yaml"), {"use_sim_time": True}],
     )
 
-    lidar_to_depth = Node(
-        package="rtabmap_util",
-        executable="pointcloud_to_depthimage",
-        name="lidar_to_depthimage",
-        output="screen",
+    # lidar_to_depth = Node(
+    #     package="rtabmap_util",
+    #     executable="pointcloud_to_depthimage",
+    #     name="lidar_to_depthimage",
+    #     output="screen",
     
-        parameters=[{
-            "use_sim_time": True,
+    #     parameters=[{
+    #         "use_sim_time": True,
     
-            "fixed_frame_id": "odom",
-            "approx": True,
+    #         "fixed_frame_id": "odom",
+    #         "approx": True,
     
-            "decimation": 4,
-            "fill_holes_size": 2,
-            "fill_holes_error": 0.1,
+    #         "decimation": 4,
+    #         "fill_holes_size": 2,
+    #         "fill_holes_error": 0.1,
     
-            "wait_for_transform": 1.0,
-            "qos": 1,
-            "qos_camera_info": 1,
-        }],
+    #         "wait_for_transform": 1.0,
+    #         "qos": 1,
+    #         "qos_camera_info": 1,
+    #     }],
     
-        remappings=[
-            ("cloud", "/utlidar/cloud_filtered"),
-            ("camera_info", "/camera/camera_info"),
-            ("image_raw", "/lidar_depth/image_raw"),
-        ],
-    )
+    #     remappings=[
+    #         ("cloud", "/utlidar/cloud_filtered"),
+    #         ("camera_info", "/camera/camera_info"),
+    #         ("image_raw", "/lidar_depth/image_raw"),
+    #     ],
+    # )
 
-    rgbd_sync = Node(
-        package="rtabmap_sync",
-        executable="rgbd_sync",
-        name="rgbd_sync",
-        output="screen",
+    # rgbd_sync = Node(
+    #     package="rtabmap_sync",
+    #     executable="rgbd_sync",
+    #     name="rgbd_sync",
+    #     output="screen",
     
-        parameters=[{
-            "use_sim_time": True,
-            "approx_sync": True,
-            "approx_sync_max_interval": 0.03,
-            "topic_queue_size": 30,
-            "sync_queue_size": 30,
-            "qos": 1,
-            "qos_camera_info": 1,
-        }],
+    #     parameters=[{
+    #         "use_sim_time": True,
+    #         "approx_sync": True,
+    #         "approx_sync_max_interval": 0.03,
+    #         "topic_queue_size": 30,
+    #         "sync_queue_size": 30,
+    #         "qos": 1,
+    #         "qos_camera_info": 1,
+    #     }],
     
-        remappings=[
-            ("rgb/image", "/camera/image_raw"),
-            ("depth/image", "/lidar_depth/image_raw"),
-            ("rgb/camera_info", "/camera/camera_info"),
-            ("rgbd_image", "/rgbd_image"),
-        ],
-    )
+    #     remappings=[
+    #         ("rgb/image", "/camera/image_raw"),
+    #         ("depth/image", "/lidar_depth/image_raw"),
+    #         ("rgb/camera_info", "/camera/camera_info"),
+    #         ("rgbd_image", "/rgbd_image"),
+    #     ],
+    # )
+
+    # rtabmap_params = {
+    #     "use_sim_time": True,
+    #     "frame_id": "base_link",
+    #     "map_frame_id": "map",
+    #     # PURE-LIDAR SLAM (the RGB-colour-on-3D-points path is dropped -- focus on the
+    #     # frontier-exploration RTAB-Map approach). rtabmap localizes + builds the 2D grid + pose graph from the
+    #     # 3D LiDAR + the accurate fused /odom; NO camera into SLAM, which also avoids the repetitive-facility
+    #     # false visual loop closure that teleported the graph. The RGB camera stays available for the
+    #     # inspection report (the end goal), just not for SLAM/3D colour.
+    #     "subscribe_depth": False,
+    #     "subscribe_rgbd": True,
+    #     "subscribe_rgb": False,
+    #     "subscribe_scan_cloud": True,        # the 4D LiDAR (3D registration + 2D grid projection)
+
+    #     "approx_sync": True,                 # LiDAR 10Hz / cam 15Hz / odom 50Hz aren't time-synced
+    #     "approx_sync_max_interval": 0.05,     # 0 = no interval cap (sync the nearest in time)
+    #     "sync_queue_size": 30,
+    #     "odom_sensor_sync": True,
+    #     "wait_for_transform": 2.0,           # patience for the odom->base_link TF. Was 0.5; bumped so that
+    #                                          # under CPU starvation (Gazebo+Nav2+YOLOE contending) -- where the
+    #                                          # EKF odom->base_link can lag the scan stamp by ~0.4-0.5 s -- rtabmap
+    #                                          # waits for the lagging TF instead of dropping the scan and losing
+    #                                          # localization mid-mission.
+    #     "qos_image": 1, "qos_camera_info": 1, "qos_scan": 1, "qos_odom": 1,
+    #     # --- registration + loop closure ---
+    #     "Reg/Strategy": "1",                 # ICP (strong geometric registration from the 3D LiDAR)
+    #     "Reg/Force3DoF": "true",             # ground robot: lock z/roll/pitch (was an earlier drift fix)
+    #     "Icp/VoxelSize": "0.05",
+    #     "Icp/PointToPlane": "true",
+    #     "Icp/MaxCorrespondenceDistance": "0.3",
+    #     "Icp/Epsilon": "0.001",
+    #     "RGBD/ProximityBySpace": "true",     # LiDAR-geometry loop closure (sim walls are low-texture)
+    #     "RGBD/ProximityPathMaxNeighbors": "10",
+    #     "RGBD/NeighborLinkRefining": "true",
+    #     "RGBD/AngularUpdate": "0.05",        # add a node every 0.05 rad / 0.05 m of motion
+    #     "RGBD/LinearUpdate": "0.05",
+    #     "Vis/MinInliers": "15",              # (moot in pure-lidar mode; no visual loop closure)
+    #     "Vis/MaxFeatures": "500",
+    #     # --- 2D occupancy grid from the 3D LiDAR cloud (config from the Go2-Inspector reference) ---
+    #     # THE fix for "rtabmap /map has no free cells": Grid/Sensor "0" builds the grid from the LiDAR
+    #     # SCAN_CLOUD. Our earlier "1" meant "build from the DEPTH camera" -- but subscribe_depth=false, so
+    #     # rtabmap had NO grid source -> /map was all-unknown/wall-only. "0" + RayTracing + map_empty_ray_tracing
+    #     # carve real FREE space from each lidar ray -> /map gets free/occupied/unknown -> the frontier can run
+    #     # DIRECTLY on /map (the reference architecture), no Nav2-costmap workaround needed.
+    #     "Grid/Sensor": "0",
+    #     "Grid/RayTracing": "true",           # carve free space: sensor->obstacle rays mark cells FREE
+    #     "Grid/3D": "true",                  # rtabmap does the LIGHT 2D grid + graph; octomap_server does the 3D
+    #     "Grid/FromDepth": "false",           # Use LiDAR geometry, colored by RGB image
+    #     "Grid/NormalsSegmentation": "false", # flat-height ground split (robust on sparse lidar) -- matches ref
+    #     "RGBD/CreateOccupancyGrid": "true",
+    #     "RGBD/OptimizeMaxError": "3.0",      # tolerate odom-only links (few loop closures in low-texture sim)
+    #     "Grid/CellSize": "0.05",
+    #     "Grid/RangeMax": "5.0",              # match the reference (L1 reliable range for grid projection)
+    #     "Grid/MaxGroundHeight": "0.10",      # z below this = floor = FREE; above = obstacle
+    #     "Grid/MaxObstacleHeight": "1.8",
+    #     # --- occupancy-grid node behaviour (Go2-Inspector reference) ---
+    #     "map_always_update": True,           # refresh the grid every cycle, not only on new graph nodes
+    #     "map_empty_ray_tracing": False,      # do NOT carve free PAST the last return: our sparse 32-ring
+    #                                          # lidar has gaps, and free-past-walls created phantom frontiers
+    #                                          # beyond the facility walls. Grid/RayTracing still carves free
+    #                                          # up to each obstacle (safe). Walls stay solid in the grid.
+    #     # --- memory (Orin-friendly) ---
+    #     "Mem/STMSize": "30",
+    #     "Rtabmap/DetectionRate": "2.0",      # process at 2 Hz, not every frame -> lighter
+    #     "cloud_output_voxelized": True,
+    # }
 
     rtabmap_params = {
         "use_sim_time": True,
+    
         "frame_id": "base_link",
         "map_frame_id": "map",
-        # PURE-LIDAR SLAM (the RGB-colour-on-3D-points path is dropped -- focus on the
-        # frontier-exploration RTAB-Map approach). rtabmap localizes + builds the 2D grid + pose graph from the
-        # 3D LiDAR + the accurate fused /odom; NO camera into SLAM, which also avoids the repetitive-facility
-        # false visual loop closure that teleported the graph. The RGB camera stays available for the
-        # inspection report (the end goal), just not for SLAM/3D colour.
+    
+        # Camera + 3D LiDAR
+        "subscribe_rgb": True,
         "subscribe_depth": False,
-        "subscribe_rgbd": True,
-        "subscribe_rgb": False,
-        "subscribe_scan_cloud": True,        # the 4D LiDAR (3D registration + 2D grid projection)
-
-        "approx_sync": True,                 # LiDAR 10Hz / cam 15Hz / odom 50Hz aren't time-synced
-        "approx_sync_max_interval": 0.05,     # 0 = no interval cap (sync the nearest in time)
+        "subscribe_rgbd": False,
+        "subscribe_scan_cloud": True,
+    
+        # Generate depth from LiDAR
+        "gen_depth": True,
+        "gen_depth_decimation": 4,
+        "gen_depth_fill_holes_size": 0,
+    
+        # Synchronization
+        "approx_sync": True,
+        "approx_sync_max_interval": 0.05,
         "sync_queue_size": 30,
         "odom_sensor_sync": True,
-        "wait_for_transform": 2.0,           # patience for the odom->base_link TF. Was 0.5; bumped so that
-                                             # under CPU starvation (Gazebo+Nav2+YOLOE contending) -- where the
-                                             # EKF odom->base_link can lag the scan stamp by ~0.4-0.5 s -- rtabmap
-                                             # waits for the lagging TF instead of dropping the scan and losing
-                                             # localization mid-mission.
-        "qos_image": 1, "qos_camera_info": 1, "qos_scan": 1, "qos_odom": 1,
-        # --- registration + loop closure ---
-        "Reg/Strategy": "1",                 # ICP (strong geometric registration from the 3D LiDAR)
-        "Reg/Force3DoF": "true",             # ground robot: lock z/roll/pitch (was an earlier drift fix)
+        "wait_for_transform": 2.0,
+    
+        # Registration
+        "Reg/Strategy": "1",
+        "Reg/Force3DoF": "true",
         "Icp/VoxelSize": "0.05",
         "Icp/PointToPlane": "true",
         "Icp/MaxCorrespondenceDistance": "0.3",
-        "Icp/Epsilon": "0.001",
-        "RGBD/ProximityBySpace": "true",     # LiDAR-geometry loop closure (sim walls are low-texture)
-        "RGBD/ProximityPathMaxNeighbors": "10",
-        "RGBD/NeighborLinkRefining": "true",
-        "RGBD/AngularUpdate": "0.05",        # add a node every 0.05 rad / 0.05 m of motion
-        "RGBD/LinearUpdate": "0.05",
-        "Vis/MinInliers": "15",              # (moot in pure-lidar mode; no visual loop closure)
+    
+        # Visual loop closure
+        "Vis/MinInliers": "15",
         "Vis/MaxFeatures": "500",
-        # --- 2D occupancy grid from the 3D LiDAR cloud (config from the Go2-Inspector reference) ---
-        # THE fix for "rtabmap /map has no free cells": Grid/Sensor "0" builds the grid from the LiDAR
-        # SCAN_CLOUD. Our earlier "1" meant "build from the DEPTH camera" -- but subscribe_depth=false, so
-        # rtabmap had NO grid source -> /map was all-unknown/wall-only. "0" + RayTracing + map_empty_ray_tracing
-        # carve real FREE space from each lidar ray -> /map gets free/occupied/unknown -> the frontier can run
-        # DIRECTLY on /map (the reference architecture), no Nav2-costmap workaround needed.
-        "Grid/Sensor": "0",
-        "Grid/RayTracing": "true",           # carve free space: sensor->obstacle rays mark cells FREE
-        "Grid/3D": "true",                  # rtabmap does the LIGHT 2D grid + graph; octomap_server does the 3D
-        "Grid/FromDepth": "false",           # Use LiDAR geometry, colored by RGB image
-        "Grid/NormalsSegmentation": "false", # flat-height ground split (robust on sparse lidar) -- matches ref
+        "RGBD/Enabled": "true",
+        "RGBD/NeighborLinkRefining": "true",
+        "RGBD/ProximityBySpace": "true",
+    
+        # Occupancy grid from LiDAR
         "RGBD/CreateOccupancyGrid": "true",
-        "RGBD/OptimizeMaxError": "3.0",      # tolerate odom-only links (few loop closures in low-texture sim)
+        "Grid/Sensor": "0",
+        "Grid/FromDepth": "false",
+        "Grid/3D": "true",
+        "Grid/RayTracing": "true",
         "Grid/CellSize": "0.05",
-        "Grid/RangeMax": "5.0",              # match the reference (L1 reliable range for grid projection)
-        "Grid/MaxGroundHeight": "0.10",      # z below this = floor = FREE; above = obstacle
-        "Grid/MaxObstacleHeight": "1.8",
-        # --- occupancy-grid node behaviour (Go2-Inspector reference) ---
-        "map_always_update": True,           # refresh the grid every cycle, not only on new graph nodes
-        "map_empty_ray_tracing": False,      # do NOT carve free PAST the last return: our sparse 32-ring
-                                             # lidar has gaps, and free-past-walls created phantom frontiers
-                                             # beyond the facility walls. Grid/RayTracing still carves free
-                                             # up to each obstacle (safe). Walls stay solid in the grid.
-        # --- memory (Orin-friendly) ---
+    
+        # Memory
         "Mem/STMSize": "30",
-        "Rtabmap/DetectionRate": "2.0",      # process at 2 Hz, not every frame -> lighter
-        "cloud_output_voxelized": True,
+        "Rtabmap/DetectionRate": "2.0",
     }
+
     rtabmap_remap = [
         ("scan_cloud", "/utlidar/cloud_filtered"),
         ("odom", "/odom"),
@@ -188,6 +240,7 @@ def generate_launch_description():
         # grid_topic:=/rtabmap/grid_map so a STATIC map_server owns /map (full facility), while RTAB-Map
         # localization only provides map->odom + its local grid elsewhere.
         ("rgbd_image", "/rgbd_image"),
+        ("rgb/camera_info", "/camera/camera_info"),
         ("map", LaunchConfiguration("grid_topic")),
     ]
     map_params = dict(rtabmap_params); map_params["Mem/IncrementalMemory"] = "true"   # SLAM
@@ -233,7 +286,7 @@ def generate_launch_description():
         DeclareLaunchArgument("spawn_x", default_value="0.0"),
         DeclareLaunchArgument("spawn_y", default_value="0.0"),
         DeclareLaunchArgument("spawn_yaw", default_value="0.0"),
-        sim, self_filter, p2l, lidar_to_depth, rgbd_sync,
+        sim, self_filter, p2l, #lidar_to_depth, rgbd_sync,
         # start RTAB-Map AFTER the sim + CHAMP EKF are up, so its first frames have a stable
         # odom->base_link TF (else it loses odometry at startup and stops adding nodes).
         TimerAction(period=14.0, actions=[rtabmap_map, rtabmap_cont, rtabmap_loc]),
