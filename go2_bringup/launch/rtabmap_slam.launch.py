@@ -9,19 +9,20 @@ memory-managed graph-SLAM node that publishes:
   - /rtabmap/mapGraph     (pose graph: nodes + odometry links + loop-closure links)
   - /rtabmap/mapData      (full graph data)
 
-  ros2 launch go2_bringup rtabmap_slam.launch.py world:=facility.sdf                 # mapping (GUI sim)
-  ros2 launch go2_bringup rtabmap_slam.launch.py world:=facility.sdf headless:=true  # headless gz
-  ros2 launch go2_bringup rtabmap_slam.launch.py localization:=true                  # localize on saved DB
+  ros2 launch go2_bringup rtabmap_slam.launch.py world:=warehouse.sdf                 # mapping (GUI sim)
+  ros2 launch go2_bringup rtabmap_slam.launch.py world:=warehouse.sdf headless:=true  # headless gz
+  ros2 launch go2_bringup rtabmap_slam.launch.py localization:=true                   # localize on saved DB
 
 Why this works where an earlier LiDAR-only attempt drifted: now we ALSO use the RGB camera (visual loop
 closure) + the accurate fused /odom (not RTAB-Map's own ICP odom) + Reg/Force3DoF (ground-plane lock).
 Sim-agnostic: identical topics on the real Go2 (ADR-002/007); Orin-friendly (DetectionRate 2Hz, lean ICP).
 """
 import os
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
-from launch.conditions import IfCondition, UnlessCondition
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
@@ -61,6 +62,31 @@ def generate_launch_description():
         remappings=[("cloud_in", "/utlidar/cloud_filtered"), ("scan", "/scan")],
         parameters=[os.path.join(pkg, "config", "pointcloud_to_laserscan.yaml"), {"use_sim_time": True}],
     )
+
+    rgbd_sync = Node(
+        package="rtabmap_sync",
+        executable="rgbd_sync",
+        name="rgbd_sync",
+        output="screen",
+    
+        parameters=[{
+            "use_sim_time": True,
+            "approx_sync": True,
+            "approx_sync_max_interval": 0.03,
+            "topic_queue_size": 30,
+            "sync_queue_size": 30,
+            "qos": 1,
+            "qos_camera_info": 1,
+        }],
+    
+        remappings=[
+            ("rgb/image", "/camera/image_raw"),
+            ("depth/image", "/camera/depth/image_raw"),
+            ("rgb/camera_info", "/camera/camera_info"),
+            ("rgbd_image", "/rgbd_image"),
+        ],
+    )
+
     rtabmap_params = {
         "use_sim_time": True,
         "frame_id": "base_link",
@@ -71,11 +97,14 @@ def generate_launch_description():
         # false visual loop closure that teleported the graph. The RGB camera stays available for the
         # inspection report (the end goal), just not for SLAM/3D colour.
         "subscribe_depth": False,
+        "subscribe_rgbd": True,
         "subscribe_rgb": False,
         "subscribe_scan_cloud": True,        # the 4D LiDAR (3D registration + 2D grid projection)
+
         "approx_sync": True,                 # LiDAR 10Hz / cam 15Hz / odom 50Hz aren't time-synced
-        "approx_sync_max_interval": 0.0,     # 0 = no interval cap (sync the nearest in time)
+        "approx_sync_max_interval": 0.05,     # 0 = no interval cap (sync the nearest in time)
         "sync_queue_size": 30,
+        "odom_sensor_sync": True,
         "wait_for_transform": 2.0,           # patience for the odom->base_link TF. Was 0.5; bumped so that
                                              # under CPU starvation (Gazebo+Nav2+YOLOE contending) -- where the
                                              # EKF odom->base_link can lag the scan stamp by ~0.4-0.5 s -- rtabmap
@@ -94,7 +123,8 @@ def generate_launch_description():
         "RGBD/NeighborLinkRefining": "true",
         "RGBD/AngularUpdate": "0.05",        # add a node every 0.05 rad / 0.05 m of motion
         "RGBD/LinearUpdate": "0.05",
-        "Vis/MinInliers": "12",              # (moot in pure-lidar mode; no visual loop closure)
+        "Vis/MinInliers": "15",              # (moot in pure-lidar mode; no visual loop closure)
+        "Vis/MaxFeatures": "500",
         # --- 2D occupancy grid from the 3D LiDAR cloud (config from the Go2-Inspector reference) ---
         # THE fix for "rtabmap /map has no free cells": Grid/Sensor "0" builds the grid from the LiDAR
         # SCAN_CLOUD. Our earlier "1" meant "build from the DEPTH camera" -- but subscribe_depth=false, so
@@ -103,7 +133,8 @@ def generate_launch_description():
         # DIRECTLY on /map (the reference architecture), no Nav2-costmap workaround needed.
         "Grid/Sensor": "0",
         "Grid/RayTracing": "true",           # carve free space: sensor->obstacle rays mark cells FREE
-        "Grid/3D": "false",                  # rtabmap does the LIGHT 2D grid + graph; octomap_server does the 3D
+        "Grid/3D": "true",                  # rtabmap does the LIGHT 2D grid + graph; octomap_server does the 3D
+        "Grid/FromDepth": "false",           # Use LiDAR geometry, colored by RGB image
         "Grid/NormalsSegmentation": "false", # flat-height ground split (robust on sparse lidar) -- matches ref
         "RGBD/CreateOccupancyGrid": "true",
         "RGBD/OptimizeMaxError": "3.0",      # tolerate odom-only links (few loop closures in low-texture sim)
@@ -120,6 +151,7 @@ def generate_launch_description():
         # --- memory (Orin-friendly) ---
         "Mem/STMSize": "30",
         "Rtabmap/DetectionRate": "2.0",      # process at 2 Hz, not every frame -> lighter
+        "cloud_output_voxelized": True,
     }
     rtabmap_remap = [
         ("scan_cloud", "/utlidar/cloud_filtered"),
@@ -127,6 +159,7 @@ def generate_launch_description():
         # RTAB-Map's 2D grid topic IS 'map'. Default -> /map (mapping/exploration). For the MISSION we set
         # grid_topic:=/rtabmap/grid_map so a STATIC map_server owns /map (full facility), while RTAB-Map
         # localization only provides map->odom + its local grid elsewhere.
+        ("rgbd_image", "/rgbd_image"),
         ("map", LaunchConfiguration("grid_topic")),
     ]
     map_params = dict(rtabmap_params); map_params["Mem/IncrementalMemory"] = "true"   # SLAM
@@ -172,16 +205,16 @@ def generate_launch_description():
         DeclareLaunchArgument("spawn_x", default_value="0.0"),
         DeclareLaunchArgument("spawn_y", default_value="0.0"),
         DeclareLaunchArgument("spawn_yaw", default_value="0.0"),
-        sim, self_filter, p2l,
+        sim, self_filter, p2l, rgbd_sync,
         # start RTAB-Map AFTER the sim + CHAMP EKF are up, so its first frames have a stable
         # odom->base_link TF (else it loses odometry at startup and stops adding nodes).
         TimerAction(period=14.0, actions=[rtabmap_map, rtabmap_cont, rtabmap_loc]),
         # 3D map: octomap_server on the SAME LiDAR cloud, built in RTAB-Map's loop-closure-corrected
         # 'map' frame (rtabmap's internal dense cloud_map assembly was unreliable here). Starts after
         # rtabmap publishes map->odom. -> /occupied_cells_vis_array (colored 3D voxels).
-        TimerAction(period=20.0, actions=[
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(os.path.join(pkg, "launch", "octomap.launch.py")),
-                launch_arguments={"use_sim_time": "true"}.items()),
-        ]),
+        # TimerAction(period=20.0, actions=[
+        #     IncludeLaunchDescription(
+        #         PythonLaunchDescriptionSource(os.path.join(pkg, "launch", "octomap.launch.py")),
+        #         launch_arguments={"use_sim_time": "true"}.items()),
+        # ]),
     ])
