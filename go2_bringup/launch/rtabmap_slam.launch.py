@@ -63,6 +63,34 @@ def generate_launch_description():
         parameters=[os.path.join(pkg, "config", "pointcloud_to_laserscan.yaml"), {"use_sim_time": True}],
     )
 
+    lidar_to_depth = Node(
+        package="rtabmap_util",
+        executable="pointcloud_to_depthimage",
+        name="lidar_to_depthimage",
+        output="screen",
+    
+        parameters=[{
+            "use_sim_time": True,
+    
+            "fixed_frame_id": "odom",
+            "approx": True,
+    
+            "decimation": 4,
+            "fill_holes_size": 2,
+            "fill_holes_error": 0.1,
+    
+            "wait_for_transform": 1.0,
+            "qos": 1,
+            "qos_camera_info": 1,
+        }],
+    
+        remappings=[
+            ("cloud", "/utlidar/cloud_filtered"),
+            ("camera_info", "/camera/camera_info"),
+            ("image_raw", "/lidar_depth/image_raw"),
+        ],
+    )
+
     rgbd_sync = Node(
         package="rtabmap_sync",
         executable="rgbd_sync",
@@ -81,7 +109,7 @@ def generate_launch_description():
     
         remappings=[
             ("rgb/image", "/camera/image_raw"),
-            ("depth/image", "/camera/depth/image_raw"),
+            ("depth/image", "/lidar_depth/image_raw"),
             ("rgb/camera_info", "/camera/camera_info"),
             ("rgbd_image", "/rgbd_image"),
         ],
@@ -205,7 +233,7 @@ def generate_launch_description():
         DeclareLaunchArgument("spawn_x", default_value="0.0"),
         DeclareLaunchArgument("spawn_y", default_value="0.0"),
         DeclareLaunchArgument("spawn_yaw", default_value="0.0"),
-        sim, self_filter, p2l, rgbd_sync,
+        sim, self_filter, p2l, lidar_to_depth, rgbd_sync,
         # start RTAB-Map AFTER the sim + CHAMP EKF are up, so its first frames have a stable
         # odom->base_link TF (else it loses odometry at startup and stops adding nodes).
         TimerAction(period=14.0, actions=[rtabmap_map, rtabmap_cont, rtabmap_loc]),
