@@ -6,18 +6,20 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 <xacro:arg name="robot_namespace" default=""/>
 <xacro:property name="robot_namespace" value="$(arg robot_namespace)"/>
+<xacro:arg name="controller_config"
+           default="$(find go2_config)/config/ros_control/ros_control.yaml"/>
   <!-- gz_ros2_control: brings up controller_manager + loads the Go2 controllers on Harmonic -->
   <!-- Gazebo ros2_control: one independent controller manager per robot -->
   <gazebo>
     <plugin filename="gz_ros2_control-system"
             name="gz_ros2_control::GazeboSimROS2ControlPlugin">
-  
+
       <ros>
         <namespace>$(arg robot_namespace)</namespace>
         <remapping>/robot_description:=${'/' + robot_namespace + '/robot_description' if robot_namespace else '/robot_description'}</remapping>
       </ros>
-  
-      <parameters>$(find go2_config)/config/ros_control/ros_control.yaml</parameters>
+
+      <parameters>$(arg controller_config)</parameters>
     </plugin>
   </gazebo>
 
