@@ -4,10 +4,19 @@
      the L1 LiDAR/IMU publish gz topics bridged to the mirrored real-Go2 contract (ADR-007).
      CHAMP owns odom->base_link (close-loop leg odometry), so no gz odometry here. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-
+<xacro:arg name="robot_namespace" default=""/>
+<xacro:property name="robot_namespace" value="$(arg robot_namespace)"/>
   <!-- gz_ros2_control: brings up controller_manager + loads the Go2 controllers on Harmonic -->
+  <!-- Gazebo ros2_control: one independent controller manager per robot -->
   <gazebo>
-    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+    <plugin filename="gz_ros2_control-system"
+            name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+  
+      <ros>
+        <namespace>$(arg robot_namespace)</namespace>
+        <remapping>/robot_description:=${'/' + robot_namespace + '/robot_description' if robot_namespace else '/robot_description'}</remapping>
+      </ros>
+  
       <parameters>$(find go2_config)/config/ros_control/ros_control.yaml</parameters>
     </plugin>
   </gazebo>
@@ -17,11 +26,11 @@
        drive into walls (and smeared the 3D map). Bridged to /odom_gz, fused by footprint_to_odom_ekf. -->
   <gazebo>
     <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
-      <odom_frame>odom</odom_frame>
-      <robot_base_frame>base_link</robot_base_frame>
+      <odom_frame>${robot_namespace + '/' if robot_namespace else ''}odom</odom_frame>
+      <robot_base_frame>${robot_namespace + '/' if robot_namespace else ''}base_link</robot_base_frame>
       <odom_publish_frequency>50</odom_publish_frequency>
       <dimensions>3</dimensions>
-      <odom_topic>odom_gz</odom_topic>
+      <odom_topic>$(arg robot_namespace)/odom_gz</odom_topic>
     </plugin>
   </gazebo>
 
@@ -64,8 +73,8 @@
        /utlidar/points (PointCloudPacked) bridged to /utlidar/cloud_deskewed. -->
   <gazebo reference="utlidar_lidar">
     <sensor name="utlidar" type="gpu_lidar">
-      <topic>utlidar</topic>
-      <gz_frame_id>utlidar_lidar</gz_frame_id>
+      <topic>$(arg robot_namespace)/utlidar</topic>
+      <gz_frame_id>${robot_namespace + '/' if robot_namespace else ''}utlidar_lidar</gz_frame_id>
       <update_rate>10</update_rate>
       <always_on>true</always_on>
       <!-- Mirrors the real Unitree L1: 360 deg horizontal x 90 deg vertical (hemispherical). The real
@@ -91,8 +100,8 @@
   <!-- IMU on imu_link -> gz /imu (bridge to /imu) -->
   <gazebo reference="imu_link">
     <sensor name="imu" type="imu">
-      <topic>imu</topic>
-      <gz_frame_id>imu_link</gz_frame_id>
+      <topic>$(arg robot_namespace)/imu</topic>
+      <gz_frame_id>${robot_namespace + '/' if robot_namespace else ''}imu_link</gz_frame_id>
       <update_rate>200</update_rate>
       <always_on>true</always_on>
     </sensor>
@@ -106,8 +115,8 @@
        zone_inspector. Odometry is deliberately left on our EKF chain (no odom change in M2). -->
   <gazebo reference="camera_link">
     <sensor name="camera" type="rgbd_camera">
-      <topic>camera</topic>
-      <gz_frame_id>camera_link_optical</gz_frame_id>
+      <topic>$(arg robot_namespace)/camera</topic>
+      <gz_frame_id>${robot_namespace + '/' if robot_namespace else ''}camera_link_optical</gz_frame_id>
       <!-- image+depth+CameraInfo in the z-forward optical frame -->
       <!-- <optical_frame_id>camera_link_optical</optical_frame_id> -->
       <update_rate>30</update_rate>   <!-- ample for obstacle detection, inspection/YOLOE, and viz -->
