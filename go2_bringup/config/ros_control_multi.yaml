@@ -1,0 +1,41 @@
+/**/controller_manager:
+  ros__parameters:
+    use_sim_time: true
+    update_rate: 250
+
+/**/joint_states_controller:
+  ros__parameters:
+    type: joint_state_broadcaster/JointStateBroadcaster
+
+/**/joint_group_effort_controller:
+  ros__parameters:
+    type: joint_trajectory_controller/JointTrajectoryController
+    use_sim_time: true
+
+    joints:
+      - lf_hip_joint
+      - lf_upper_leg_joint
+      - lf_lower_leg_joint
+      - rf_hip_joint
+      - rf_upper_leg_joint
+      - rf_lower_leg_joint
+      - lh_hip_joint
+      - lh_upper_leg_joint
+      - lh_lower_leg_joint
+      - rh_hip_joint
+      - rh_upper_leg_joint
+      - rh_lower_leg_joint
+
+    command_interfaces:
+      - position
+
+    state_interfaces:
+      - position
+      - velocity
+
+    open_loop_control: true
+    allow_integration_in_goal_trajectories: true
+
+    constraints:
+      stopped_velocity_tolerance: 0.0
+      goal_time: 0.0
