@@ -1,0 +1,286 @@
+import os
+import subprocess
+
+from launch import LaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    OpaqueFunction,
+    RegisterEventHandler,
+    TimerAction,
+)
+from launch.event_handlers import OnProcessExit
+from launch.substitutions import LaunchConfiguration
+
+from launch_ros.actions import Node
+
+from ament_index_python.packages import (
+    get_package_share_directory,
+    get_package_prefix,
+)
+
+
+def setup_multi_go2(context):
+
+    # --------------------------------------------------
+    # 1. Package paths and launch arguments
+    # --------------------------------------------------
+
+    desc = get_package_share_directory("go2_description")
+    worlds = get_package_share_directory("go2_worlds")
+    config = get_package_share_directory("go2_config")
+
+    gz_control_prefix = get_package_prefix("gz_ros2_control")
+
+    world = LaunchConfiguration("world").perform(context)
+    headless = LaunchConfiguration("headless").perform(context).lower()
+
+    world_path = os.path.join(worlds, "worlds", world)
+    xacro_file = os.path.join(desc, "xacro", "robot_gz.xacro")
+
+    # --------------------------------------------------
+    # 2. Generate separate robot descriptions
+    # --------------------------------------------------
+
+    robot_descriptions = {}
+
+    for ns in ["robot1", "robot2"]:
+
+        result = subprocess.run(
+            [
+                "xacro",
+                xacro_file,
+                f"robot_namespace:={ns}",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+        urdf_path = f"/tmp/go2_{ns}.urdf"
+
+        with open(urdf_path, "w") as urdf_file:
+            urdf_file.write(result.stdout)
+
+        robot_descriptions[ns] = result.stdout
+
+    # --------------------------------------------------
+    # 3. Gazebo environment
+    # --------------------------------------------------
+
+    env = os.environ.copy()
+
+    resource_paths = [
+        os.path.join(worlds, "models"),
+        os.path.join(worlds, "worlds"),
+        os.path.join(desc, "meshes"),
+    ]
+
+    if env.get("GZ_SIM_RESOURCE_PATH"):
+        resource_paths.append(env["GZ_SIM_RESOURCE_PATH"])
+
+    env["GZ_SIM_RESOURCE_PATH"] = ":".join(resource_paths)
+
+    plugin_paths = [
+        os.path.join(gz_control_prefix, "lib"),
+    ]
+
+    if env.get("GZ_SIM_SYSTEM_PLUGIN_PATH"):
+        plugin_paths.append(env["GZ_SIM_SYSTEM_PLUGIN_PATH"])
+
+    env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = ":".join(plugin_paths)
+
+    gz_flags = ["-r"]
+
+    if headless in ("true", "1", "yes"):
+        gz_flags.append("-s")
+
+    # --------------------------------------------------
+    # 4. Start ONE Gazebo instance
+    # --------------------------------------------------
+
+    gazebo = ExecuteProcess(
+        cmd=["gz", "sim", *gz_flags, world_path],
+        output="screen",
+        additional_env=env,
+    )
+
+    # --------------------------------------------------
+    # 5. Shared Gazebo clock bridge
+    # --------------------------------------------------
+
+    clock_bridge = Node(
+        package="ros_gz_bridge",
+        executable="parameter_bridge",
+        name="clock_bridge",
+        arguments=[
+            "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock"
+        ],
+        output="screen",
+    )
+
+    # --------------------------------------------------
+    # 6. Robot state publishers
+    # --------------------------------------------------
+
+    rsp_nodes = []
+
+    for ns in ["robot1", "robot2"]:
+
+        rsp = Node(
+            package="robot_state_publisher",
+            executable="robot_state_publisher",
+            namespace=ns,
+            name="robot_state_publisher",
+            output="screen",
+            parameters=[
+                {
+                    "robot_description": robot_descriptions[ns],
+                    "use_sim_time": True,
+                    "frame_prefix": f"{ns}/",
+                }
+            ],
+        )
+
+        rsp_nodes.append(rsp)
+
+    # --------------------------------------------------
+    # 7. Spawn both robots
+    # --------------------------------------------------
+
+    spawn1 = Node(
+        package="ros_gz_sim",
+        executable="create",
+        output="screen",
+        arguments=[
+            "-topic", "/robot1/robot_description",
+            "-name", "go2_1",
+            "-x", "-8.0",
+            "-y", "-1.5",
+            "-z", "0.30",
+            "-Y", "0.0",
+        ],
+    )
+
+    spawn2 = Node(
+        package="ros_gz_sim",
+        executable="create",
+        output="screen",
+        arguments=[
+            "-topic", "/robot2/robot_description",
+            "-name", "go2_2",
+            "-x", "-8.0",
+            "-y", "1.5",
+            "-z", "0.30",
+            "-Y", "0.0",
+        ],
+    )
+
+    # --------------------------------------------------
+    # 8. Controller spawners
+    # --------------------------------------------------
+
+    def controller_spawner(ns, controller):
+
+        return Node(
+            package="controller_manager",
+            executable="spawner",
+            namespace=ns,
+            arguments=[
+                controller,
+                "-c",
+                f"/{ns}/controller_manager",
+            ],
+            output="screen",
+        )
+
+    jsb1 = controller_spawner(
+        "robot1", "joint_states_controller"
+    )
+
+    jtc1 = controller_spawner(
+        "robot1", "joint_group_effort_controller"
+    )
+
+    jsb2 = controller_spawner(
+        "robot2", "joint_states_controller"
+    )
+
+    jtc2 = controller_spawner(
+        "robot2", "joint_group_effort_controller"
+    )
+
+    # Start trajectory controller after joint-state broadcaster
+    controller_events = [
+
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=spawn1,
+                on_exit=[jsb1],
+            )
+        ),
+
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=jsb1,
+                on_exit=[jtc1],
+            )
+        ),
+
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=spawn2,
+                on_exit=[jsb2],
+            )
+        ),
+
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=jsb2,
+                on_exit=[jtc2],
+            )
+        ),
+    ]
+
+    # --------------------------------------------------
+    # 9. Return launch actions
+    # --------------------------------------------------
+
+    return [
+        gazebo,
+        clock_bridge,
+
+        *rsp_nodes,
+
+        *controller_events,
+
+        # Give Gazebo time to start before spawning.
+        TimerAction(
+            period=8.0,
+            actions=[
+                spawn1,
+                spawn2,
+            ],
+        ),
+    ]
+
+
+def generate_launch_description():
+
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                "world",
+                default_value="warehouse.sdf",
+            ),
+
+            DeclareLaunchArgument(
+                "headless",
+                default_value="false",
+            ),
+
+            OpaqueFunction(
+                function=setup_multi_go2,
+            ),
+        ]
+    )
