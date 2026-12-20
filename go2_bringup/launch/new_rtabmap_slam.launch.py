@@ -161,12 +161,12 @@ def generate_launch_description():
 
         # --- Hybrid 3D Colored Map + 2D Grid Assembly ---
         "RGBD/CreateOccupancyGrid": "true",
-        "Grid/Sensor": "1",                  # 2 = Fuse BOTH RGB-D camera (1) AND 3D LiDAR (0)
+        "Grid/Sensor": "2",                  # 2 = Fuse BOTH RGB-D camera (1) AND 3D LiDAR (0)
         "Grid/FromDepth": "true",            # Dense colored 3D points from RGB-D + 360 LiDAR walls
         "Grid/3D": "true",                   # Publish full 3D colored map on /rtabmap/cloud_map
-        "Grid/RayTracing": "false",          # Keep false so 3D RGB colors are not overwritten
+        "Grid/RayTracing": "true",          # Keep false so 3D RGB colors are not overwritten
         "Grid/NormalsSegmentation": "false",
-        "Grid/CellSize": "0.02",             # 2 cm resolution
+        "Grid/CellSize": "0.05",             # 5 cm resolution
         "Grid/RangeMax": "4.0",
         "Grid/RangeMin": "0.4",
         "Grid/DepthDecimation": "1", 
