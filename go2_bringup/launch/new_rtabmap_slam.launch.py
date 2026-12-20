@@ -167,7 +167,7 @@ def generate_launch_description():
         "Grid/RayTracing": "false",          # Keep false so 3D RGB colors are not overwritten
         "Grid/NormalsSegmentation": "false",
         "Grid/CellSize": "0.05",             # 5 cm resolution
-        "Grid/RangeMax": "10.0",
+        "Grid/RangeMax": "8.0",
         "Grid/MaxGroundHeight": "0.10",
         "Grid/MaxObstacleHeight": "1.8",
         "map_always_update": True,
