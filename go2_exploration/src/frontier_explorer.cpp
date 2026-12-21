@@ -79,21 +79,36 @@ public:
     bool autostart     = declare_parameter("autostart", true);
     robot_frame_       = declare_parameter("robot_base_frame", std::string("base_link"));
 
+    map_topic_ = declare_parameter("map_topic", std::string("map"));
+    map_frame_ = declare_parameter("map_frame", std::string("map"));
+    
+    frontier_marker_topic_ = declare_parameter(
+        "frontier_marker_topic", std::string("explore/frontiers"));
+    
+    start_service_name_ = declare_parameter(
+        "start_service", std::string("explore/start"));
+    
+    stop_service_name_ = declare_parameter(
+        "stop_service", std::string("explore/stop"));
+
     tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
     rclcpp::QoS map_qos(1); map_qos.transient_local().reliable();
     map_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
-      "/map", map_qos, [this](nav_msgs::msg::OccupancyGrid::SharedPtr m){ map_ = m; });
+        map_topic_, map_qos,
+        [this](nav_msgs::msg::OccupancyGrid::SharedPtr m) {
+            map_ = m;
+        });
 
-    markers_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>("/explore/frontiers", 1);
+    markers_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(frontier_marker_topic_, 1);
     nav_client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose");
 
-    start_srv_ = create_service<std_srvs::srv::Empty>("/explore/start",
+    start_srv_ = create_service<std_srvs::srv::Empty>(start_service_name_,
       [this](const std::shared_ptr<std_srvs::srv::Empty::Request>,
              std::shared_ptr<std_srvs::srv::Empty::Response>){ state_ = EXPLORING;
              RCLCPP_INFO(get_logger(), "exploration started"); });
-    stop_srv_ = create_service<std_srvs::srv::Empty>("/explore/stop",
+    stop_srv_ = create_service<std_srvs::srv::Empty>(stop_service_name_,
       [this](const std::shared_ptr<std_srvs::srv::Empty::Request>,
              std::shared_ptr<std_srvs::srv::Empty::Response>){ state_ = IDLE; cancelGoal();
              RCLCPP_INFO(get_logger(), "exploration stopped"); });
@@ -109,7 +124,7 @@ private:
 
   bool robotPose(double &x, double &y) {
     try {
-      auto t = tf_buffer_->lookupTransform("map", robot_frame_, tf2::TimePointZero);
+      auto t = tf_buffer_->lookupTransform(map_frame_, robot_frame_, tf2::TimePointZero);
       x = t.transform.translation.x; y = t.transform.translation.y; return true;
     } catch (const std::exception &e) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "no map->%s TF yet: %s",
@@ -289,7 +304,7 @@ private:
       return;
     }
     NavigateToPose::Goal goal;
-    goal.pose.header.frame_id = "map";
+    goal.pose.header.frame_id = map_frame_;
     goal.pose.header.stamp = now();
     goal.pose.pose.position.x = wx; goal.pose.pose.position.y = wy;
     double yaw = std::atan2(wy - ry, wx - rx);
@@ -336,7 +351,7 @@ private:
     int id = 0;
     for (auto &f : fs) {
       visualization_msgs::msg::Marker m;
-      m.header.frame_id = "map"; m.header.stamp = now(); m.ns = "frontiers"; m.id = id++;
+      m.header.frame_id = map_frame_; m.header.stamp = now(); m.ns = "frontiers"; m.id = id++;
       m.type = visualization_msgs::msg::Marker::SPHERE; m.action = visualization_msgs::msg::Marker::ADD;
       m.pose.position.x = f.wx; m.pose.position.y = f.wy; m.pose.orientation.w = 1.0;
       m.scale.x = m.scale.y = m.scale.z = 0.12;   // small dots
@@ -379,6 +394,11 @@ private:
   double gain_scale_, potential_scale_, blacklist_ttl_, max_goal_distance_;
   int done_confirm_, max_clear_retries_;
   std::string robot_frame_;
+  std::string map_frame_;
+  std::string map_topic_;
+  std::string frontier_marker_topic_;
+  std::string start_service_name_;
+  std::string stop_service_name_;
   // state
   State state_{IDLE};
   int last_frontier_cells_{0}, empty_cycles_{0}, clears_done_{0}, cur_free_cells_{0}, free_high_water_{0};
