@@ -295,7 +295,7 @@ def setup_multi_go2(context):
         arguments=[
             "-topic", "/robot1/robot_description",
             "-name", "go2_1",
-            "-x", "-8.0",
+            "-x", "0.0",
             "-y", "-1.5",
             "-z", "0.30",
             "-Y", "0.0",
@@ -309,7 +309,7 @@ def setup_multi_go2(context):
         arguments=[
             "-topic", "/robot2/robot_description",
             "-name", "go2_2",
-            "-x", "-8.0",
+            "-x", "0.0",
             "-y", "1.5",
             "-z", "0.30",
             "-Y", "0.0",
