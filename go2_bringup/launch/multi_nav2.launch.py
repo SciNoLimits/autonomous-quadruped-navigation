@@ -33,6 +33,7 @@ def generate_launch_description():
             "smoother_server",
             "planner_server",
             "behavior_server",
+            "collision_monitor",
             "bt_navigator",
         ]
 
@@ -45,6 +46,7 @@ def generate_launch_description():
                 name="controller_server",
                 output="screen",
                 parameters=common_params,
+                remappings=[("cmd_vel", "cmd_vel_nav")],
             ),
 
             Node(
@@ -70,6 +72,16 @@ def generate_launch_description():
                 executable="behavior_server",
                 namespace=ns,
                 name="behavior_server",
+                output="screen",
+                parameters=common_params,
+                remappings=[("cmd_vel", "cmd_vel_nav")],
+            ),
+
+            Node(
+                package="nav2_collision_monitor",
+                executable="collision_monitor",
+                namespace=ns,
+                name="collision_monitor",
                 output="screen",
                 parameters=common_params,
             ),
