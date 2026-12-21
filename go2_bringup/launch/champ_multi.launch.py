@@ -206,8 +206,9 @@ def generate_launch_description():
         output="screen",
         parameters=[
             os.path.join(
-                get_package_share_directory("champ_base"),
-                "config", "ekf", "base_to_footprint.yaml",
+                get_package_share_directory("go2_bringup"),
+                "config",
+                "ekf_multi.yaml",
             ),
             {
                 "base_link_frame": PythonExpression([
@@ -239,10 +240,9 @@ def generate_launch_description():
         output="screen",
         parameters=[
             os.path.join(
-                get_package_share_directory("champ_base"),
+                get_package_share_directory("go2_bringup"),
                 "config",
-                "ekf",
-                "footprint_to_odom.yaml",
+                "ekf_multi.yaml",
             ),
             {
                 "base_link_frame": PythonExpression([

@@ -151,6 +151,30 @@ def setup_multi_go2(context):
     )
 
     # --------------------------------------------------
+    # Independent LiDAR self-filters
+    # --------------------------------------------------
+
+    self_filter_nodes = []
+
+    for ns in ["robot1", "robot2"]:
+
+        self_filter = Node(
+            package="go2_exploration",
+            executable="self_filter",
+            namespace=ns,
+            name="self_filter",
+            output="screen",
+            parameters=[{
+                "use_sim_time": True,
+                "base_frame": f"{ns}/base_link",
+                "input_topic": f"/{ns}/utlidar/points",
+                "output_topic": f"/{ns}/utlidar/cloud_filtered",
+            }],
+        )
+
+        self_filter_nodes.append(self_filter)
+
+    # --------------------------------------------------
     # 6. Robot state publishers
     # --------------------------------------------------
 
@@ -378,6 +402,7 @@ def setup_multi_go2(context):
         sensor_bridge,
         
         *rsp_nodes,
+        *self_filter_nodes,
         *controller_events,
 
         # Give Gazebo time to start before spawning.
