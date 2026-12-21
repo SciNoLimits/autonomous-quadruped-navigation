@@ -177,7 +177,7 @@
         enabled: true
         observation_sources: scan
         scan:
-          topic: scan
+          topic: /robot1/scan
           max_obstacle_height: 2.0
           clearing: true
           marking: true
@@ -226,7 +226,7 @@
         enabled: true
         observation_sources: scan
         scan:
-          topic: scan
+          topic: /robot1/scan
           max_obstacle_height: 2.0
           clearing: true
           marking: true
@@ -275,7 +275,7 @@
     observation_sources: ["scan"]
     scan:
       type: "scan"
-      topic: scan
+      topic: /robot1/scan
       min_height: 0.15
       max_height: 2.0
       enabled: True
