@@ -190,7 +190,10 @@ def setup_multi_go2(context):
             ],
             parameters=[
                 os.path.join(bringup, "config", "pointcloud_to_laserscan.yaml"),
-                {"use_sim_time": True},
+                {
+                    "use_sim_time": True,
+                    "target_frame": f"{ns}/base_link",
+                },
             ],
         )
         p2l_nodes.append(p2l)
