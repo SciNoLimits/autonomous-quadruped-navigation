@@ -205,27 +205,25 @@ def generate_launch_description():
         name="base_to_footprint_ekf",
         output="screen",
         parameters=[
+            os.path.join(
+                get_package_share_directory("champ_base"),
+                "config", "ekf", "base_to_footprint.yaml",
+            ),
             {
-                "base_link_frame": PythonExpression(
-                    ["'", LaunchConfiguration("robot_name"), "/base_link'"]
-                ),
-                "odom_frame": PythonExpression(
-                    ["'", LaunchConfiguration("robot_name"), "/base_footprint'"]
-                ),
-                "world_frame": PythonExpression(
-                    ["'", LaunchConfiguration("robot_name"), "/base_footprint'"]
-                ),
+                "base_link_frame": PythonExpression([
+                    "'", LaunchConfiguration("robot_name"), "/base_link'"
+                ]),
+                "odom_frame": PythonExpression([
+                    "'", LaunchConfiguration("robot_name"), "/base_footprint'"
+                ]),
+                "world_frame": PythonExpression([
+                    "'", LaunchConfiguration("robot_name"), "/base_footprint'"
+                ]),
                 "imu0": "imu/data",
                 "pose0": "base_to_footprint_pose",
                 "use_sim_time": LaunchConfiguration("use_sim_time"),
                 "publish_tf": True,
             },
-            os.path.join(
-                get_package_share_directory("champ_base"),
-                "config",
-                "ekf",
-                "base_to_footprint.yaml",
-            ),
         ],
         remappings=[
             ("odometry/filtered", "odom/local"),
@@ -240,6 +238,12 @@ def generate_launch_description():
         name="footprint_to_odom_ekf",
         output="screen",
         parameters=[
+            os.path.join(
+                get_package_share_directory("champ_base"),
+                "config",
+                "ekf",
+                "footprint_to_odom.yaml",
+            ),
             {
                 "base_link_frame": PythonExpression([
                     "'", LaunchConfiguration("robot_name"), "/base_footprint'"
@@ -255,12 +259,6 @@ def generate_launch_description():
                 "use_sim_time": LaunchConfiguration("use_sim_time"),
                 "publish_tf": True,
             },
-            os.path.join(
-                get_package_share_directory("champ_base"),
-                "config",
-                "ekf",
-                "footprint_to_odom.yaml",
-            ),
         ],
         remappings=[
             ("odometry/filtered", "odom"),

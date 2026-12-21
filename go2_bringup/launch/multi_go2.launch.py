@@ -9,13 +9,16 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     ExecuteProcess,
+    GroupAction,
+    IncludeLaunchDescription,
     OpaqueFunction,
     RegisterEventHandler,
     TimerAction,
 )
 from launch.event_handlers import OnProcessExit
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, PushRosNamespace
 
 
 def setup_multi_go2(context):
@@ -39,6 +42,13 @@ def setup_multi_go2(context):
 
     world_path = os.path.join(worlds, "worlds", world)
     xacro_file = os.path.join(desc, "xacro", "robot_gz.xacro")
+
+    champ_bringup = get_package_share_directory("champ_bringup")
+    go2_config = get_package_share_directory("go2_config")
+    
+    champ_launch = os.path.join(
+        bringup, "launch", "champ_multi.launch.py"
+    )
 
     # --------------------------------------------------
     # 2. Generate separate robot descriptions
@@ -161,9 +171,70 @@ def setup_multi_go2(context):
                     "frame_prefix": f"{ns}/",
                 }
             ],
+            remappings=[
+                    ("tf", "/tf"),
+                    ("tf_static", "/tf_static"),
+                ],
         )
 
         rsp_nodes.append(rsp)
+
+    # --------------------------------------------------
+    # CHAMP: independent control and state estimation
+    # --------------------------------------------------
+
+    champ_nodes = []
+
+    for ns in ["robot1", "robot2"]:
+
+        champ = GroupAction(
+            actions=[
+                PushRosNamespace(ns),
+
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(champ_launch),
+
+                    launch_arguments={
+                        "description_path": f"/tmp/go2_{ns}.urdf",
+
+                        "joints_map_path": os.path.join(
+                            go2_config, "config", "joints", "joints.yaml"
+                        ),
+
+                        "links_map_path": os.path.join(
+                            go2_config, "config", "links", "links.yaml"
+                        ),
+
+                        "gait_config_path": os.path.join(
+                            go2_config, "config", "gait", "gait.yaml"
+                        ),
+
+                        "use_sim_time": "true",
+                        "robot_name": ns,
+                        "base_link_frame": f"{ns}/base_link",
+
+                        "gazebo": "true",
+                        "lite": "false",
+                        "rviz": "false",
+
+                        "orientation_from_imu": "true",
+
+                        "joint_controller_topic":
+                            "joint_group_effort_controller/joint_trajectory",
+
+                        "joint_hardware_connected": "false",
+                        "publish_joint_control": "true",
+                        "publish_joint_states": "false",
+                        "publish_foot_contacts": "true",
+                        "publish_odom_tf": "false",
+                        "close_loop_odom": "true",
+
+                    }.items(),
+                ),
+            ]
+        )
+
+        champ_nodes.append(champ)
 
     # --------------------------------------------------
     # 7. Spawn both robots
@@ -279,7 +350,23 @@ def setup_multi_go2(context):
                 on_exit=start_next_on_success(jtc2),
             )
         ),
+
+        # Start each CHAMP instance only after its trajectory controller is active.
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=jtc1,
+                on_exit=start_next_on_success(champ_nodes[0]),
+            )
+        ),
+
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=jtc2,
+                on_exit=start_next_on_success(champ_nodes[1]),
+            )
+        ),
     ]
+
 
     # --------------------------------------------------
     # 9. Return launch actions
