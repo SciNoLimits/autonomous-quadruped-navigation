@@ -27,6 +27,7 @@ setup(
             'map_alignment = go2_map_merge.map_alignment:main',
             'map_merger = go2_map_merge.map_merger:main',
             'cloud_merger = go2_map_merge.cloud_merger:main',
+            'inter_robot_guard = go2_map_merge.inter_robot_guard:main',
         ],
     },
 )
