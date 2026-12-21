@@ -1,6 +1,10 @@
 import os
 import subprocess
 
+from ament_index_python.packages import (
+    get_package_prefix,
+    get_package_share_directory,
+)
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
@@ -11,13 +15,7 @@ from launch.actions import (
 )
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
-
 from launch_ros.actions import Node
-
-from ament_index_python.packages import (
-    get_package_share_directory,
-    get_package_prefix,
-)
 
 
 def setup_multi_go2(context):
@@ -28,7 +26,11 @@ def setup_multi_go2(context):
 
     desc = get_package_share_directory("go2_description")
     worlds = get_package_share_directory("go2_worlds")
-    config = get_package_share_directory("go2_config")
+    bringup = get_package_share_directory("go2_bringup")
+    
+    multi_controller_config = os.path.join(
+        bringup, "config", "ros_control_multi.yaml"
+    )
 
     gz_control_prefix = get_package_prefix("gz_ros2_control")
 
@@ -51,6 +53,7 @@ def setup_multi_go2(context):
                 "xacro",
                 xacro_file,
                 f"robot_namespace:={ns}",
+                f"controller_config:={multi_controller_config}",
             ],
             capture_output=True,
             text=True,
@@ -120,6 +123,24 @@ def setup_multi_go2(context):
     )
 
     # --------------------------------------------------
+    # Multi-robot sensor bridges
+    # --------------------------------------------------
+
+    sensor_bridge_config = os.path.join(
+        bringup, "config", "ros_gz_bridge_multi.yaml"
+    )
+
+    sensor_bridge = Node(
+        package="ros_gz_bridge",
+        executable="parameter_bridge",
+        name="multi_robot_sensor_bridge",
+        parameters=[
+            {"config_file": sensor_bridge_config}
+        ],
+        output="screen",
+    )
+
+    # --------------------------------------------------
     # 6. Robot state publishers
     # --------------------------------------------------
 
@@ -183,16 +204,18 @@ def setup_multi_go2(context):
     def controller_spawner(ns, controller):
 
         return Node(
-            package="controller_manager",
-            executable="spawner",
-            namespace=ns,
-            arguments=[
-                controller,
-                "-c",
-                f"/{ns}/controller_manager",
-            ],
-            output="screen",
-        )
+                package="controller_manager",
+                executable="spawner",
+                namespace=ns,
+                arguments=[
+                    controller,
+                    "-c",
+                    f"/{ns}/controller_manager",
+                    "--param-file",
+                    multi_controller_config,
+                ],
+                output="screen",
+            )
 
     jsb1 = controller_spawner(
         "robot1", "joint_states_controller"
@@ -211,33 +234,49 @@ def setup_multi_go2(context):
     )
 
     # Start trajectory controller after joint-state broadcaster
+    def start_next_on_success(next_action):
+        def callback(event, context):
+            if event.returncode == 0:
+                return [next_action]
+    
+            print(
+                f"Previous process failed (exit code {event.returncode}). "
+                "Skipping dependent controller startup."
+            )
+            return []
+    
+        return callback
+    
+    
     controller_events = [
-
+    
+        # Robot 1: spawn -> joint state broadcaster -> trajectory controller
         RegisterEventHandler(
             OnProcessExit(
                 target_action=spawn1,
-                on_exit=[jsb1],
+                on_exit=start_next_on_success(jsb1),
             )
         ),
-
+    
         RegisterEventHandler(
             OnProcessExit(
                 target_action=jsb1,
-                on_exit=[jtc1],
+                on_exit=start_next_on_success(jtc1),
             )
         ),
-
+    
+        # Robot 2: spawn -> joint state broadcaster -> trajectory controller
         RegisterEventHandler(
             OnProcessExit(
                 target_action=spawn2,
-                on_exit=[jsb2],
+                on_exit=start_next_on_success(jsb2),
             )
         ),
-
+    
         RegisterEventHandler(
             OnProcessExit(
                 target_action=jsb2,
-                on_exit=[jtc2],
+                on_exit=start_next_on_success(jtc2),
             )
         ),
     ]
@@ -249,9 +288,9 @@ def setup_multi_go2(context):
     return [
         gazebo,
         clock_bridge,
-
+        sensor_bridge,
+        
         *rsp_nodes,
-
         *controller_events,
 
         # Give Gazebo time to start before spawning.

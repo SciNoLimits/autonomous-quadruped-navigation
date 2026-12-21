@@ -1,0 +1,41 @@
+# Robot 1 LiDAR
+- ros_topic_name: "/robot1/utlidar/points"
+  gz_topic_name: "/robot1/utlidar/points"
+  ros_type_name: "sensor_msgs/msg/PointCloud2"
+  gz_type_name: "gz.msgs.PointCloudPacked"
+  direction: GZ_TO_ROS
+
+# Robot 1 IMU
+- ros_topic_name: "/robot1/imu/data"
+  gz_topic_name: "/robot1/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
+
+# Robot 1 odometry
+- ros_topic_name: "/robot1/odom_gz"
+  gz_topic_name: "/robot1/odom_gz"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+# Robot 2 LiDAR
+- ros_topic_name: "/robot2/utlidar/points"
+  gz_topic_name: "/robot2/utlidar/points"
+  ros_type_name: "sensor_msgs/msg/PointCloud2"
+  gz_type_name: "gz.msgs.PointCloudPacked"
+  direction: GZ_TO_ROS
+
+# Robot 2 IMU
+- ros_topic_name: "/robot2/imu/data"
+  gz_topic_name: "/robot2/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
+
+# Robot 2 odometry
+- ros_topic_name: "/robot2/odom_gz"
+  gz_topic_name: "/robot2/odom_gz"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
