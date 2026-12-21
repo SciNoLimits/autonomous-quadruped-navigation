@@ -173,6 +173,27 @@ def setup_multi_go2(context):
         )
 
         self_filter_nodes.append(self_filter)
+        
+
+    p2l_nodes = []
+    
+    for ns in ["robot1", "robot2"]:
+        p2l = Node(
+            package="pointcloud_to_laserscan",
+            executable="pointcloud_to_laserscan_node",
+            namespace=ns,
+            name="pointcloud_to_laserscan",
+            output="screen",
+            remappings=[
+                ("cloud_in", f"/{ns}/utlidar/cloud_filtered"),
+                ("scan", f"/{ns}/scan"),
+            ],
+            parameters=[
+                os.path.join(bringup, "config", "pointcloud_to_laserscan.yaml"),
+                {"use_sim_time": True},
+            ],
+        )
+        p2l_nodes.append(p2l)
 
     # --------------------------------------------------
     # 6. Robot state publishers
@@ -403,6 +424,7 @@ def setup_multi_go2(context):
         
         *rsp_nodes,
         *self_filter_nodes,
+        *p2l_nodes,
         *controller_events,
 
         # Give Gazebo time to start before spawning.
